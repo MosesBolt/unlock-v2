@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Unlock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  margin:0;
+  font-family:Arial, sans-serif;
+  background:#0e0e0e;
+  color:#fff;
+  text-align:center;
+}
+.screen{ padding:30px; }
+.hidden{ display:none; }
+
+input, textarea, select, button{
+  width:90%;
+  max-width:360px;
+  padding:12px;
+  margin:8px 0;
+  border-radius:10px;
+  border:none;
+  font-size:1rem;
+}
+
+button{
+  background:linear-gradient(135deg,#00f7ff,#4facfe);
+  font-weight:bold;
+  cursor:pointer;
+}
+
+.card{
+  background:#1b1b1b;
+  border-radius:16px;
+  padding:20px;
+  margin-top:25px;
+  box-shadow:0 0 15px rgba(0,247,255,.15);
+}
+
+.messageBox{
+  background:#222;
+  padding:15px;
+  border-radius:12px;
+  margin-top:10px;
+}
+
+#countdown{
+  font-size:1.6rem;
+  color:#00f7ff;
+  text-shadow:0 0 10px #00f7ff;
+}
+
+.small{ font-size:.9rem; opacity:.8; }
+
+canvas{ display:none; }
+</style>
+</head>
+
+<body>
+
+<!-- AUTH -->
+<div id="authScreen" class="screen">
+  <h1>Unlock</h1>
+  <input id="nameInput" placeholder="Your name">
+  <input id="pinInput" type="number" placeholder="4-digit PIN">
+  <button onclick="login()">Enter</button>
+</div>
+
+<!-- HOME -->
+<div id="homeScreen" class="screen hidden">
+  <h2 id="welcome"></h2>
+
+  <!-- COUNTDOWN -->
+  <p>🎆 New Year Countdown</p>
+  <div id="countdown"></div>
+
+  <!-- PREMIUM -->
+  <div class="card">
+    <h3>Premium</h3>
+    <input id="premiumInput" placeholder="Enter premium code">
+    <button onclick="unlockPremium()">Unlock Premium</button>
+    <p id="premiumStatus" class="small"></p>
+  </div>
+
+  <!-- CREATE MESSAGE -->
+  <div class="card">
+    <h3>Create a Secret Message</h3>
+    <input id="toInput" placeholder="Receiver's name">
+    <textarea id="messageInput" placeholder="Write your message..."></textarea>
+    <select id="themeInput">
+      <option value="love">Love</option>
+      <option value="mum">Mum</option>
+      <option value="mentor">Mentor</option>
+      <option value="default">Default</option>
+    </select>
+    <button onclick="createSecret()">Generate Code</button>
+    <p id="generatedCode"></p>
+  </div>
+
+  <!-- MY MESSAGES -->
+  <div class="card">
+    <h3>My Messages</h3>
+    <div id="myMessages"></div>
+    <button onclick="exportAllCards()">📦 Export All Cards</button>
+    <p id="exportInfo" class="small"></p>
+  </div>
+
+  <!-- UNLOCK MESSAGE -->
+  <div class="card">
+    <h3>Unlock a Message</h3>
+    <input id="codeInput" placeholder="Enter secret code">
+    <button onclick="unlockMessage()">Unlock</button>
+
+    <div id="unlockedMessage" class="messageBox hidden"></div>
+
+    <!-- REPLY -->
+    <textarea id="replyInput" placeholder="Write a reply..." class="hidden"></textarea>
+    <button id="sendReplyBtn" onclick="sendReply()" class="hidden">Send Reply</button>
+
+    <button onclick="downloadCard()">Download Card</button>
+    <button onclick="shareWhatsApp()">Share WhatsApp</button>
+  </div>
+</div>
+
+<canvas id="cardCanvas" width="1080" height="1080"></canvas>
+
+<script>
+let currentUser="";
+let currentMessage=null;
+const PREMIUM_CODE="UNLOCK-CEO-2025";
+
+function login(){
+  if(!nameInput.value||!pinInput.value) return;
+  currentUser=nameInput.value;
+  localStorage.setItem("unlock_user",currentUser);
+  authScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+  welcome.textContent="Welcome, "+currentUser;
+  loadMyMessages();
+  startCountdown();
+  if(localStorage.getItem("unlock_premium")==="yes"){
+    premiumStatus.textContent="⭐ Premium unlocked";
+  }
+}
+
+function unlockPremium(){
+  if(premiumInput.value===PREMIUM_CODE){
+    localStorage.setItem("unlock_premium","yes");
+    premiumStatus.textContent="⭐ Premium unlocked";
+  }else{
+    premiumStatus.textContent="Invalid code";
+  }
+}
+
+function generateCode(){
+  return Math.random().toString(36).substring(2,7).toUpperCase();
+}
+
+function createSecret(){
+  if(!toInput.value||!messageInput.value) return;
+  const code=generateCode();
+  const all=JSON.parse(localStorage.getItem("unlock_messages")||"{}");
+
+  all[code]={
+    to:toInput.value,
+    from:currentUser,
+    message:messageInput.value,
+    theme:themeInput.value,
+    seen:false,
+    reply:""
+  };
+
+  localStorage.setItem("unlock_messages",JSON.stringify(all));
+  generatedCode.textContent="Secret Code: "+code;
+  loadMyMessages();
+}
+
+function loadMyMessages(){
+  const all=JSON.parse(localStorage.getItem("unlock_messages")||"{}");
+  myMessages.innerHTML="";
+  for(const code in all){
+    if(all[code].from===currentUser){
+      const m=all[code];
+      myMessages.innerHTML+=`
+        <div class="messageBox">
+          <strong>To:</strong> ${m.to}<br>
+          <strong>Code:</strong> ${code}<br>
+          <span class="small">
+            ${m.seen?"✅ Seen":"⏳ Not seen"} 
+            ${m.reply?" • 💬 Replied":""}
+          </span>
+        </div>`;
+    }
+  }
+}
+
+function unlockMessage(){
+  const all=JSON.parse(localStorage.getItem("unlock_messages")||"{}");
+  const code=codeInput.value.trim();
+  if(!all[code]){
+    unlockedMessage.textContent="Invalid code";
+    unlockedMessage.classList.remove("hidden");
+    return;
+  }
+  currentMessage=all[code];
+  all[code].seen=true;
+  localStorage.setItem("unlock_messages",JSON.stringify(all));
+  loadMyMessages();
+
+  unlockedMessage.innerHTML=
+    `<strong>To:</strong> ${currentMessage.to}<br><br>
+     ${currentMessage.message}<br><br>
+     — ${currentMessage.from}
+     ${currentMessage.reply?`<hr><strong>Reply:</strong><br>${currentMessage.reply}`:""}`;
+
+  unlockedMessage.classList.remove("hidden");
+  replyInput.classList.remove("hidden");
+  sendReplyBtn.classList.remove("hidden");
+}
+
+function sendReply(){
+  if(!replyInput.value.trim()||!currentMessage) return;
+  const all=JSON.parse(localStorage.getItem("unlock_messages")||"{}");
+  all[codeInput.value.trim()].reply=replyInput.value;
+  localStorage.setItem("unlock_messages",JSON.stringify(all));
+  replyInput.value="";
+  unlockedMessage.innerHTML+=`<hr><strong>Reply sent:</strong><br>${all[codeInput.value.trim()].reply}`;
+  loadMyMessages();
+}
+
+function startCountdown(){
+  setInterval(()=>{
+    const now=new Date();
+    const ny=new Date(now.getFullYear()+1,0,1);
+    const diff=ny-now;
+    const d=Math.floor(diff/86400000);
+    const h=Math.floor(diff/3600000)%24;
+    const m=Math.floor(diff/60000)%60;
+    const s=Math.floor(diff/1000)%60;
+    countdown.textContent=`${d}d ${h}h ${m}m ${s}s`;
+  },1000);
+}
+
+function drawCard(msg){
+  const ctx=cardCanvas.getContext("2d");
+  ctx.fillStyle="#000";
+  ctx.fillRect(0,0,1080,1080);
+  ctx.fillStyle="#fff";
+  ctx.font="bold 60px Arial";
+  ctx.fillText("Unlock",420,160);
+  ctx.font="40px Arial";
+  ctx.fillText("To: "+msg.to,120,260);
+  wrap(ctx,msg.message,120,340,840,55);
+  ctx.font="italic 36px Arial";
+  ctx.fillText("— "+msg.from,650,900);
+}
+
+function downloadCard(){
+  if(!currentMessage) return;
+  drawCard(currentMessage);
+  const a=document.createElement("a");
+  a.download="unlock-card-"+currentMessage.to+".png";
+  a.href=cardCanvas.toDataURL();
+  a.click();
+}
+
+function exportAllCards(){
+  if(localStorage.getItem("unlock_premium")!=="yes"){
+    exportInfo.textContent="⭐ Premium required";
+    return;
+  }
+  const all=JSON.parse(localStorage.getItem("unlock_messages")||"{}");
+  for(const code in all){
+    if(all[code].from===currentUser){
+      drawCard(all[code]);
+      const a=document.createElement("a");
+      a.download="unlock-card-"+all[code].to+".png";
+      a.href=cardCanvas.toDataURL();
+      a.click();
+    }
+  }
+}
+
+function wrap(ctx,text,x,y,max,w){
+  const words=text.split(" ");
+  let line="";
+  for(let i=0;i<words.length;i++){
+    const test=line+words[i]+" ";
+    if(ctx.measureText(test).width>max){
+      ctx.fillText(line,x,y);
+      line=words[i]+" ";
+      y+=w;
+    }else line=test;
+  }
+  ctx.fillText(line,x,y);
+}
+
+function shareWhatsApp(){
+  if(!currentMessage) return;
+  const t=encodeURIComponent(
+    `To ${currentMessage.to}: ${currentMessage.message} — ${currentMessage.from}`
+  );
+  window.open("https://wa.me/?text="+t,"_blank");
+}
+</script>
+
+</body>
+</html>
